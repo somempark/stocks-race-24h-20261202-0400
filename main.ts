@@ -64,7 +64,6 @@ await runBars({
     if (state.warmingUp) return [];
     const orders: OrderInput[] = [];
     const minNotional = BigInt(state.hello.fees.min_notional_quote_units);
-    const halfEquity = state.equity / 2n;
     let remainingCash = state.cash;
     for (const sym of SYMBOLS) {
       const hist = closes.get(sym);
@@ -81,11 +80,14 @@ await runBars({
           peak.set(sym, null);
         }
       } else {
-        // Flat: reset the peak, buy when the z-score fires.
+        // Flat: reset the peak, buy when the z-score fires. Size the buy
+        // by the harness's own weight cap for the symbol (50% of equity
+        // while flat), never more than the cash left for this reply.
         peak.set(sym, null);
         const z = zScore(hist);
         if (z !== null && z > Z_THRESHOLD) {
-          const amount = halfEquity < remainingCash ? halfEquity : remainingCash;
+          const room = state.weightRoom(sym);
+          const amount = room < remainingCash ? room : remainingCash;
           if (amount >= minNotional) {
             orders.push({ side: 'buy', symbol: sym, notional_quote_units: amount, max_slippage_bps: MAX_SLIPPAGE_BPS });
             remainingCash -= amount;
